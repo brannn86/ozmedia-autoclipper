@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OZ Autoclipper</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa3b2; --accent:#ffd400; --bad:#ff6b6b; --ok:#4ade80; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:1000px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { font-size:22px; margin:0 0 20px; } h1 span { color:var(--accent); }
+  h2 { font-size:16px; margin:0 0 12px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:20px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
+  input, textarea, select, button { font:inherit; color:inherit; }
+  input[type=text], input[type=url], input[type=number], textarea, select {
+    width:100%; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:9px 11px; }
+  textarea { min-height:80px; resize:vertical; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:14px; margin-bottom:14px; }
+  .field { margin-bottom:14px; }
+  .tabs { display:flex; gap:8px; margin-bottom:12px; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button, .tabs button { background:transparent; border:0; padding:8px 14px; cursor:pointer; color:var(--muted); }
+  .tabs button { border:1px solid var(--line); border-radius:8px; }
+  .seg button[aria-pressed=true], .tabs button[aria-selected=true] { background:var(--accent); color:#111; font-weight:600; }
+  .check { display:flex; align-items:center; gap:8px; color:var(--text); font-size:15px; margin:0; }
+  .primary { background:var(--accent); color:#111; border:0; border-radius:8px; padding:11px 20px; font-weight:700; cursor:pointer; }
+  .primary:disabled { opacity:.5; cursor:wait; }
+  .ghost { background:transparent; border:1px solid var(--line); border-radius:8px; padding:6px 12px; cursor:pointer; color:var(--muted); }
+  .kitbox { border:1px dashed var(--line); border-radius:10px; padding:14px; margin-top:10px; }
+  .hidden { display:none !important; }
+  .msg { margin-top:10px; font-size:14px; } .msg.err { color:var(--bad); }
+  progress { width:100%; height:8px; accent-color:var(--accent); }
+  .job { border-top:1px solid var(--line); padding:14px 0; } .job:first-child { border-top:0; padding-top:0; }
+  .job-head { display:flex; justify-content:space-between; gap:10px; align-items:baseline; flex-wrap:wrap; }
+  .status { font-size:12px; font-weight:700; text-transform:uppercase; padding:2px 8px; border-radius:99px; background:var(--line); }
+  .status.done { background:#14532d; color:var(--ok); } .status.failed { background:#4c1d1d; color:var(--bad); }
+  .status.running { background:#4a3f00; color:var(--accent); }
+  .meta { color:var(--muted); font-size:13px; }
+  .clips { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:14px; margin-top:12px; }
+  .clip { background:var(--bg); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .clip video { width:100%; display:block; background:#000; max-height:360px; }
+  .clip div { padding:10px; font-size:13px; } .clip b { display:block; font-size:14px; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>OZ <span>Autoclipper</span></h1>
+
+  <section>
+    <h2>New job</h2>
+    <form id="jobForm">
+      <div class="tabs" role="tablist" aria-label="Video source">
+        <button type="button" role="tab" aria-selected="true" data-src="file">Upload file</button>
+        <button type="button" role="tab" aria-selected="false" data-src="url">Video link</button>
+      </div>
+      <div class="field" id="srcFile">
+        <label for="file">Long video</label>
+        <input type="file" id="file" name="file" accept="video/*,audio/*">
+      </div>
+      <div class="field hidden" id="srcUrl">
+        <label for="url">YouTube or other video link</label>
+        <input type="url" id="url" name="url" placeholder="https://www.youtube.com/watch?v=...">
+      </div>
+
+      <div class="field">
+        <label for="prompt">What should the clips be about?</label>
+        <textarea id="prompt" name="prompt" placeholder="e.g. Funny moments and strong opinions about music. Skip ads and intros."></textarea>
+      </div>
+
+      <div class="row">
+        <div><label for="num_clips">Number of clips</label><input type="number" id="num_clips" name="num_clips" value="5" min="1" max="20"></div>
+        <div><label for="min_seconds">Min length (sec)</label><input type="number" id="min_seconds" name="min_seconds" value="20" min="5" max="180"></div>
+        <div><label for="max_seconds">Max length (sec)</label><input type="number" id="max_seconds" name="max_seconds" value="60" min="5" max="180"></div>
+        <div><label for="language">Language (optional)</label>
+          <select id="language" name="language"><option value="">Auto-detect</option><option value="id">Indonesian</option><option value="en">English</option></select></div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label id="aspectLabel">Format</label>
+          <div class="seg" role="group" aria-labelledby="aspectLabel">
+            <button type="button" aria-pressed="true" data-aspect="9:16">9:16 vertical</button>
+            <button type="button" aria-pressed="false" data-aspect="16:9">16:9 horizontal</button>
+          </div>
+        </div>
+        <div><label>&nbsp;</label><label class="check"><input type="checkbox" id="captions" checked> Burn-in captions</label></div>
+        <div><label>&nbsp;</label><label class="check"><input type="checkbox" id="hookText" checked> Hook text on top</label></div>
+        <div><label>&nbsp;</label><label class="check"><input type="checkbox" id="useKit"> Use brand kit</label></div>
+      </div>
+
+      <div id="kitArea" class="kitbox hidden">
+        <div class="row" style="margin-bottom:0">
+          <div><label for="kitSelect">Brand kit</label><select id="kitSelect"></select></div>
+          <div><label>&nbsp;</label><button type="button" class="ghost" id="newKitBtn">+ New brand kit</button>
+            <button type="button" class="ghost" id="delKitBtn">Delete</button></div>
+        </div>
+        <div id="newKit" class="hidden" style="margin-top:14px">
+          <div class="row">
+            <div><label for="kitName">Kit name</label><input type="text" id="kitName" placeholder="OZ Radio"></div>
+            <div><label for="kitColor">Caption highlight color</label><input type="color" id="kitColor" value="#ffd400" style="width:100%;height:40px;background:none;border:0"></div>
+            <div><label for="kitLogo">Logo (PNG, transparent)</label><input type="file" id="kitLogo" accept=".png,.jpg,.jpeg,.webp"></div>
+            <div><label for="kitFont">Caption font (.ttf/.otf, optional)</label><input type="file" id="kitFont" accept=".ttf,.otf"></div>
+          </div>
+          <button type="button" class="ghost" id="saveKitBtn">Save kit</button>
+        </div>
+      </div>
+
+      <div style="margin-top:18px"><button class="primary" id="submitBtn">Make clips</button></div>
+      <progress id="upProgress" class="hidden" value="0" max="100"></progress>
+      <div id="formMsg" class="msg" role="status" aria-live="polite"></div>
+    </form>
+  </section>
+
+  <section>
+    <h2>Jobs <span class="meta">(processed one at a time, kept for 48 hours)</span></h2>
+    <div id="jobs" aria-live="polite"><p class="meta">No jobs yet.</p></div>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+let source = "file", aspect = "9:16";
+
+document.querySelectorAll("[data-src]").forEach(b => b.onclick = () => {
+  source = b.dataset.src;
+  document.querySelectorAll("[data-src]").forEach(x => x.setAttribute("aria-selected", x === b));
+  $("#srcFile").classList.toggle("hidden", source !== "file");
+  $("#srcUrl").classList.toggle("hidden", source !== "url");
+});
+document.querySelectorAll("[data-aspect]").forEach(b => b.onclick = () => {
+  aspect = b.dataset.aspect;
+  document.querySelectorAll("[data-aspect]").forEach(x => x.setAttribute("aria-pressed", x === b));
+});
+$("#useKit").onchange = (e) => $("#kitArea").classList.toggle("hidden", !e.target.checked);
+$("#newKitBtn").onclick = () => $("#newKit").classList.toggle("hidden");
+
+function msg(text, err) { const m = $("#formMsg"); m.textContent = text; m.className = "msg" + (err ? " err" : ""); }
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+
+async function loadKits(selectId) {
+  const kits = await api("/api/brandkits");
+  $("#kitSelect").innerHTML = kits.length ? kits.map(k => `<option value="${k.id}">${esc(k.name)}</option>`).join("")
+                                          : `<option value="">No kits yet, create one</option>`;
+  if (selectId) $("#kitSelect").value = selectId;
+}
+$("#saveKitBtn").onclick = async () => {
+  const fd = new FormData();
+  fd.append("name", $("#kitName").value || "Untitled");
+  fd.append("color", $("#kitColor").value);
+  if ($("#kitLogo").files[0]) fd.append("logo", $("#kitLogo").files[0]);
+  if ($("#kitFont").files[0]) fd.append("font", $("#kitFont").files[0]);
+  try { const kit = await api("/api/brandkits", { method: "POST", body: fd });
+        await loadKits(kit.id); $("#newKit").classList.add("hidden"); msg("Brand kit saved."); }
+  catch (e) { msg(e.message, true); }
+};
+$("#delKitBtn").onclick = async () => {
+  const id = $("#kitSelect").value; if (!id) return;
+  await api("/api/brandkits/" + id, { method: "DELETE" }); loadKits();
+};
+
+$("#jobForm").onsubmit = (e) => {
+  e.preventDefault();
+  const fd = new FormData();
+  if (source === "file") {
+    if (!$("#file").files[0]) return msg("Choose a video file.", true);
+    fd.append("file", $("#file").files[0]);
+  } else {
+    if (!$("#url").value) return msg("Paste a video link.", true);
+    fd.append("url", $("#url").value);
+  }
+  for (const k of ["prompt", "num_clips", "min_seconds", "max_seconds", "language"]) fd.append(k, $("#" + k).value);
+  fd.append("aspect", aspect);
+  fd.append("captions", $("#captions").checked);
+  fd.append("hook_text", $("#hookText").checked);
+  if ($("#useKit").checked) {
+    if (!$("#kitSelect").value) return msg("Create or pick a brand kit, or untick it.", true);
+    fd.append("brandkit_id", $("#kitSelect").value);
+  }
+  // XHR rather than fetch: fetch has no upload progress, and these files are big
+  const xhr = new XMLHttpRequest(), bar = $("#upProgress");
+  xhr.open("POST", "/api/jobs");
+  xhr.upload.onprogress = (ev) => { bar.value = ev.loaded / ev.total * 100; msg(`Uploading ${Math.round(bar.value)}%`); };
+  xhr.onload = () => {
+    $("#submitBtn").disabled = false; bar.classList.add("hidden");
+    if (xhr.status === 200) { msg("Queued. You can close this tab; results appear below."); $("#file").value = ""; $("#url").value = ""; refresh(); }
+    else { let d; try { d = JSON.parse(xhr.responseText).detail; } catch {} msg(d || "Upload failed (" + xhr.status + ")", true); }
+  };
+  xhr.onerror = () => { $("#submitBtn").disabled = false; bar.classList.add("hidden"); msg("Network error during upload.", true); };
+  $("#submitBtn").disabled = true; bar.classList.remove("hidden"); bar.value = 0;
+  xhr.send(fd);
+};
+
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function fmt(t) { return `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`; }
+
+let lastHtml = "";
+async function refresh() {
+  let jobs; try { jobs = await api("/api/jobs"); } catch { return; }
+  const queued = jobs.filter(j => j.status === "queued").reverse().map(j => j.id);
+  const html = jobs.map(j => {
+    const p = j.params, pos = queued.indexOf(j.id);
+    const stage = j.status === "queued" ? `waiting in queue (#${pos + 1})` : j.status === "failed" ? esc(j.error) : esc(j.stage);
+    const clips = j.clips.map(c => `<div class="clip">
+        <video src="/files/${j.id}/${c.file}" controls preload="metadata"></video>
+        <div><b>${esc(c.title)}</b>${esc(c.hook)}<br><span class="meta">${fmt(c.start)}–${fmt(c.end)} · ${esc(c.reason)}</span><br>
+        <a href="/files/${j.id}/${c.file}" download>Download</a></div></div>`).join("");
+    return `<div class="job"><div class="job-head">
+        <div><b>${esc(p.filename || p.url)}</b><div class="meta">${p.num_clips} clips · ${p.aspect} · ${esc(p.prompt).slice(0, 120)}</div></div>
+        <div><span class="status ${j.status}">${j.status}</span>
+        ${j.status === "queued" || j.status === "running" ? `<button class="ghost" onclick="cancelJob('${j.id}')">Cancel</button>` : ""}
+        ${j.status === "failed" ? `<button class="ghost" onclick="retryJob('${j.id}')">Retry</button>` : ""}
+        ${j.status === "done" ? `<a href="/files/${j.id}/clips.zip">Download all (zip)</a>` : ""}</div></div>
+        <div class="meta">${stage}</div>${clips ? `<div class="clips">${clips}</div>` : ""}</div>`;
+  }).join("") || `<p class="meta">No jobs yet.</p>`;
+  if (html !== lastHtml) { $("#jobs").innerHTML = html; lastHtml = html; }  // don't reset playing videos
+}
+async function retryJob(id) { await api(`/api/jobs/${id}/retry`, { method: "POST" }); refresh(); }
+async function cancelJob(id) { await api(`/api/jobs/${id}/cancel`, { method: "POST" }); refresh(); }
+
+loadKits(); refresh(); setInterval(refresh, 4000);
+</script>
+</body>
+</html>

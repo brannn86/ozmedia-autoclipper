@@ -1,0 +1,9 @@
+services:
+  autoclipper:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports: ["127.0.0.1:8090:8000"]   # only nginx can reach it
+    volumes: ["./data:/data"]
+    cpus: 2          # leave 2 cores for the radio stream, MySQL and the rest
+    mem_limit: 2g
